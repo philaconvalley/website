@@ -26,7 +26,9 @@ const navItems = [
   { name: 'Contact', href: '/contact' },
 ];
 // Nine links do not fit at 1024px at the usual size: they touched the logo
-// and the button (10/18/2026). Below xl, a full nav gets tighter links.
+// and the button (10/18/2026). Below xl, a full nav gets tighter links. From xl
+// up, a full nav drops the event date: the row is capped at 1280px, so with the
+// date there "Hire us" wrapped to two lines (Waskar, 12/22/2026).
 const tight = navItems.length > 8;
 
 const currentPath = Astro.url.pathname;
@@ -157,7 +159,7 @@ const rsvpHref = nextEvent?.url ?? links.luma;
                 @mouseenter="instant = false; pos = { left: $el.offsetLeft, width: $el.offsetWidth }"
                 @focus="instant = true; pos = { left: $el.offsetLeft, width: $el.offsetWidth }"
                 class:list={[
-                  'relative z-10 xl:px-2.5 py-1.5 rounded-full xl:text-base font-display font-extrabold text-brand-dark',
+                  'relative z-10 whitespace-nowrap xl:px-2.5 py-1.5 rounded-full xl:text-base font-display font-extrabold text-brand-dark',
                   tight ? 'px-1.5 text-[14px]' : 'px-2 text-[15px]',
                 ]}
               >
@@ -171,7 +173,7 @@ const rsvpHref = nextEvent?.url ?? links.luma;
       <!-- Next event + RSVP. The date is a quiet inline row on desktop; on phones
            it lives in the thumb-reachable bottom bar instead (see EventBar). -->
       <div class="hidden lg:flex items-center gap-4 flex-shrink-0">
-        {eventDate && (
+        {eventDate && !tight && (
           <span
             data-pcv-event-start={nextEvent!.start}
             class="hidden xl:inline font-mono text-[11px] font-medium uppercase tracking-[0.12em] text-brand-dark"
