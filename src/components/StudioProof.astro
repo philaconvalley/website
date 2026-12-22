@@ -21,13 +21,18 @@ const { client, offer, line, liveUrl, before, after, photos, testimonial, nights
 // "before" appears only when the entry has one (Waskar, 11/11/2026). A draft
 // shows an empty "after" slot, so the card can be reviewed before the image
 // arrives. An event or a workshop has no site, so it shows photos instead.
+// The new site comes first and large; the old one is small beside it, because
+// the work is what the client bought (Waskar, 12/22/2026).
 const shots =
   offer === 'build'
     ? [
-        { label: 'Before', shot: before, show: Boolean(before) },
         { label: 'After', shot: after, show: Boolean(after) || !isLive(study) },
+        { label: 'Before', shot: before, show: Boolean(before) },
       ].filter((s) => s.show)
     : [];
+// With both shots, the client's words fill the space above the small one on
+// desktop. On a phone they follow the pictures.
+const paired = shots.length > 1;
 const dayPhotos = photos ?? [];
 const photoSlots = offer !== 'build' && dayPhotos.length === 0 && !isLive(study) ? 2 : 0;
 ---
@@ -38,21 +43,28 @@ const photoSlots = offer !== 'build' && dayPhotos.length === 0 && !isLive(study)
 >
   <div class="flex flex-col gap-4">
     {!isLive(study) && <DraftBadge />}
-    <p class="m-0 flex flex-wrap items-center gap-3">
-      <span class="font-extrabold text-[13px] tracking-[0.16em] uppercase">{client}</span>
-      <span class="rounded-full border-2 border-brand-dark bg-brand-yellow px-3 py-[3px] font-black text-xs tracking-[0.14em] uppercase">
-        {{ build: 'We built', teach: 'We taught', host: 'We hosted' }[offer]}
-      </span>
-    </p>
+    <p class="m-0 font-extrabold text-[13px] tracking-[0.16em] uppercase">{client}</p>
     <h3 class="m-0 normal-case text-[clamp(28px,3.2vw,44px)] leading-[1.05] max-w-[900px]">
       {line}
     </h3>
   </div>
 
   {shots.length > 0 && (
-    <div class="grid gap-5 grid-cols-[repeat(auto-fit,minmax(min(320px,100%),1fr))]">
+    <div
+      class:list={[
+        'grid gap-x-8 gap-y-5',
+        paired && 'lg:grid-cols-[2fr_1fr] lg:grid-rows-[1fr_auto]',
+      ]}
+    >
       {shots.map(({ label, shot }) => (
-        <figure class="m-0 flex flex-col gap-3">
+        <figure
+          class:list={[
+            'm-0 flex flex-col gap-3',
+            paired && label === 'After' && 'lg:row-span-2',
+            label === 'Before' && 'w-1/2 lg:w-full lg:col-start-2 lg:row-start-2',
+          ]}
+          data-shot={label.toLowerCase()}
+        >
           {shot ? (
             <img
               src={shot.image}
@@ -74,6 +86,16 @@ const photoSlots = offer !== 'build' && dayPhotos.length === 0 && !isLive(study)
           </figcaption>
         </figure>
       ))}
+      {paired && testimonial && (
+        <figure class="m-0 mt-3 lg:mt-0 lg:col-start-2 lg:row-start-1 self-start border-l-[6px] border-brand-pink pl-5 flex flex-col gap-3">
+          <blockquote class="m-0 font-display font-extrabold text-[clamp(20px,1.7vw,24px)] leading-[1.2]">
+            “{testimonial.quote}”
+          </blockquote>
+          <figcaption class="font-extrabold text-[13px] tracking-[0.12em] uppercase">
+            {testimonial.name}, {testimonial.role}
+          </figcaption>
+        </figure>
+      )}
     </div>
   )}
 
@@ -102,7 +124,7 @@ const photoSlots = offer !== 'build' && dayPhotos.length === 0 && !isLive(study)
     </div>
   )}
 
-  {testimonial && (
+  {!paired && testimonial && (
     <figure class="m-0 border-l-[6px] border-brand-pink pl-6 flex flex-col gap-3">
       <blockquote class="m-0 font-display font-extrabold text-[clamp(24px,2.6vw,34px)] leading-[1.2]">
         “{testimonial.quote}”

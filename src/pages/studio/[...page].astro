@@ -114,8 +114,10 @@ const nightsLine =
 // under its own offer, read from the `offer` field, so there is one source of
 // truth for what a story proves. The verb leads, because a buyer pictures the
 // work; `covers` names the product types under it, small. Build comes first:
-// it is what the hero promises. An offer with no approved story shows only
-// its heading, never an empty card.
+// it is what the hero promises. An offer with no approved story is a full
+// color card, so the shelf still says something. Once it has a story, the
+// offer steps back to its verb and one sentence, and the client's card is the
+// only card: two big cards in a row looked crowded (Waskar, 12/22/2026).
 const offers = [
   {
     offer: 'build',
@@ -182,26 +184,37 @@ const offers = [
         <h2 class="m-0 heading-quiet [text-wrap:balance]">Three ways to work with us.</h2>
       </div>
       {offers.map((offer) => (
-        <div class="flex flex-col gap-10" data-testid={`studio-offer-${offer.offer}`}>
-          <div
-            class:list={[
-              'rounded-[28px] border-2 border-brand-dark p-[clamp(28px,4vw,48px)] flex flex-col gap-5 shadow-[8px_8px_0_theme(colors.brand.dark)]',
-              offer.fill,
-            ]}
-          >
-            <p class="m-0 flex flex-wrap items-center gap-3">
-              <span class="rounded-full border-2 border-brand-dark bg-white px-3 py-[3px] font-black text-xs tracking-[0.14em] uppercase">
-                {offer.kind}
-              </span>
-              <span class="font-extrabold text-[13px] tracking-[0.16em] uppercase">
-                {offer.covers}
-              </span>
-            </p>
-            <h3 class="m-0 text-[clamp(28px,2.6vw,38px)] leading-[0.95] [text-wrap:balance]">
-              {offer.title}
-            </h3>
-            <p class="m-0 max-w-[760px] text-[18px] leading-[1.55]">{offer.line}</p>
-          </div>
+        <div class="flex flex-col gap-8" data-testid={`studio-offer-${offer.offer}`}>
+          {offer.studies.length > 0 ? (
+            <div
+              class="flex flex-wrap items-baseline gap-x-5 gap-y-2"
+              data-testid="studio-offer-heading"
+            >
+              <h3 class="m-0 text-[clamp(28px,2.6vw,38px)] leading-[0.95]">{offer.kind}.</h3>
+              <p class="m-0 text-[18px] leading-[1.4] font-semibold">{offer.title}</p>
+            </div>
+          ) : (
+            <div
+              class:list={[
+                'rounded-[28px] border-2 border-brand-dark p-[clamp(28px,4vw,48px)] flex flex-col gap-5 shadow-[8px_8px_0_theme(colors.brand.dark)]',
+                offer.fill,
+              ]}
+              data-testid="studio-offer-card"
+            >
+              <p class="m-0 flex flex-wrap items-center gap-3">
+                <span class="rounded-full border-2 border-brand-dark bg-white px-3 py-[3px] font-black text-xs tracking-[0.14em] uppercase">
+                  {offer.kind}
+                </span>
+                <span class="font-extrabold text-[13px] tracking-[0.16em] uppercase">
+                  {offer.covers}
+                </span>
+              </p>
+              <h3 class="m-0 text-[clamp(28px,2.6vw,38px)] leading-[0.95] [text-wrap:balance]">
+                {offer.title}
+              </h3>
+              <p class="m-0 max-w-[760px] text-[18px] leading-[1.55]">{offer.line}</p>
+            </div>
+          )}
           {offer.studies.map((study) => (
             <StudioProof study={study} />
           ))}
