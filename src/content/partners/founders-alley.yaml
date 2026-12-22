@@ -1,0 +1,13 @@
+# Erik Caputo said yes to a partner listing and the logo by email, 11/16/2026,
+# and sent the logo file 12/21/2026. Record: clients/founders-alley/06-decisions/
+# in the main PhilaCon repo. This covers the listing only. The case study card
+# waits for its own approvals.
+name: Founders Alley
+role: Event partner
+url: https://foundersalley.org
+logo: /images/partners/founders-alley.webp
+order: 30
+status: approved
+approval:
+  date: 2026-11-16
+  source: Email from Erik Caputo
