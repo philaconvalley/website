@@ -156,6 +156,17 @@ Foundations for these, per `apple-design` (cited, not restated). The first two a
 - **Keep feedback continuous _during_ an interaction**, not only at its end.
 - Interruptible, velocity-aware motion wants springs animating from the current presentation value — genuinely better for gesture, and genuinely not what this site is buying. Objects are scoped to stay inside what CSS does well instead of approximating physics badly.
 
+### The work leads
+
+**Decided 12/22/2026 (Waskar), for Studio.** Where client work exists, it is the largest thing in its section, and the words around it step back.
+
+- **An offer with a story is a verb and one sentence** on the section's color ("We build."). It is not a card. The client's card is the only card.
+- **An offer with no story keeps its full color card.** There is no work for it to crowd.
+- **Say it once.** The offer heading names the service, so the client's card does not repeat it in a tag.
+- **The new site is large and comes first.** The old site is small beside it.
+
+The outlines, colors, and hard shadows do not change. This borrows Apple's focus, not its look.
+
 ## Color rhythm
 
 Beyond the token table in `docs/design-system.md`, one systemic rule: **each page owns a hero color, and sections alternate White → Ink → one saturated field** to create vertical rhythm. The Book: _"Hero color rotates by page."_ The hero color is a page's identity; changing one is a product decision, not a styling tweak.

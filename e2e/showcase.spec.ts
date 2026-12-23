@@ -91,6 +91,29 @@ test('Studio asks for one thing, and shows only finished client proof', async ({
   }
 });
 
+test('an offer is a card only until it has a client story', async ({ page }) => {
+  const response = await page.goto('/studio');
+  test.skip(response?.status() !== 200, 'Studio waits for its first approved client story');
+  for (const kind of ['build', 'teach', 'host']) {
+    const offer = page.getByTestId(`studio-offer-${kind}`);
+    const hasStory = (await offer.getByTestId('studio-proof').count()) > 0;
+    await expect(offer.getByTestId('studio-offer-card')).toHaveCount(hasStory ? 0 : 1);
+    await expect(offer.getByTestId('studio-offer-heading')).toHaveCount(hasStory ? 1 : 0);
+  }
+});
+
+test('a client card leads with the new site, larger than the old one', async ({ page }) => {
+  const response = await page.goto('/studio');
+  test.skip(response?.status() !== 200, 'Studio waits for its first approved client story');
+  for (const card of await page.getByTestId('studio-proof').all()) {
+    if ((await card.locator('[data-shot="before"]').count()) === 0) continue;
+    const after = await card.locator('[data-shot="after"]').boundingBox();
+    const before = await card.locator('[data-shot="before"]').boundingBox();
+    expect(after!.width).toBeGreaterThan(before!.width * 1.5);
+    expect(after!.y).toBeLessThan(before!.y);
+  }
+});
+
 test('Studio counts the same free nights as its client stories', async ({ page }) => {
   const response = await page.goto('/studio');
   test.skip(response?.status() !== 200, 'Studio waits for its first approved client story');
