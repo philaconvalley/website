@@ -155,6 +155,36 @@ test.describe('PostHog', () => {
     expect(String(click.properties.$elements_chain)).toContain('/discord');
   });
 
+  test('records page speed, with no query string and no session ID', async ({ page, context }) => {
+    await lookLikeAVisitor(context);
+    const sent = await recordRelays(context);
+    await page.goto('/about?utm_source=newsletter&email=someone%40example.com');
+    await expect
+      .poll(() => postHogEvents(sent).map((e) => e.event), { timeout: 15_000 })
+      .toContain('$pageview');
+
+    // A page's largest paint is final only once the visitor does something.
+    await page.getByRole('heading', { level: 1 }).click();
+    const vitals = () => postHogEvents(sent).filter((e) => e.event === '$web_vitals');
+    const measured = (metric: string) =>
+      vitals().some((e) => typeof e.properties[`$web_vitals_${metric}_value`] === 'number');
+    await expect.poll(() => measured('FCP'), { timeout: 15_000 }).toBe(true);
+    await expect.poll(() => measured('LCP'), { timeout: 15_000 }).toBe(true);
+
+    // Each metric nests its own copy of the page address, so check the whole
+    // payload and not only $current_url.
+    const everything = JSON.stringify(vitals());
+    expect(everything).toContain('utm_source=newsletter');
+    expect(everything).not.toContain('email');
+    expect(everything).not.toContain('example.com');
+    for (const event of vitals()) {
+      expect(event.properties.$process_person_profile).toBe(false);
+      expect(event.properties.$web_vitals_LCP_event ?? {}).not.toHaveProperty('$session_id');
+      expect(event.properties.$web_vitals_LCP_event ?? {}).not.toHaveProperty('attribution');
+    }
+    await expectNothingStored(page, context);
+  });
+
   test('sends nothing for a crew member who opted out, until they opt back in', async ({
     page,
     context,
