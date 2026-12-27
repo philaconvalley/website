@@ -30,6 +30,11 @@
  *      until you do" to "Click to resume" once it's true — never claiming
  *      stillness that isn't there.
  *
+ * It also makes two things visible to us that the sandbox would hide. The first
+ * click to play fires `arcade_game_started` (src/scripts/analytics.ts), once per
+ * page view: a resume is not a new start. A crash inside the game arrives as a
+ * message, which src/scripts/arcade.ts checks before it goes to Sentry.
+ *
  * Fixed-size games (Pong's document needs ~950x740 — the canvas is 860x500,
  * but html/body are overflow:hidden with no resize handling, and the
  * scoreboard/title/controls around the canvas need room too) are rendered at
@@ -117,7 +122,7 @@ const fixedSizeInit = fixedSize
       x-ref="stage"
     >
       <iframe
-        data-game-frame
+        data-game-frame={slug}
         data-src={gameSrc}
         title={`${title} — playable game`}
         sandbox="allow-scripts"
@@ -133,7 +138,7 @@ const fixedSizeInit = fixedSize
         type="button"
         x-ref="startBtn"
         x-show="!playing"
-        x-on:click="if (!$refs.frame.src) { $refs.frame.src = $refs.frame.dataset.src } started = true; playing = true; $refs.frame.focus()"
+        x-on:click="if (!$refs.frame.src) { $refs.frame.src = $refs.frame.dataset.src; $dispatch('pcv-track', { event: 'arcade_game_started' }) } started = true; playing = true; $refs.frame.focus()"
         class="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-brand-dark/85 font-display text-xl font-extrabold text-primary-100"
       >
         <span x-text="started ? 'Click to resume' : 'Click to play'">Click to play</span>{' '}
@@ -170,3 +175,7 @@ const fixedSizeInit = fixedSize
     </dl>
   </div>
 </div>
+
+<script>
+  import '../scripts/arcade';
+</script>

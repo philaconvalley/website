@@ -2,6 +2,27 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
+<!-- arcade-crash-signal: the same block in every game. Copy it as is, above any
+     other script. Why, and what it sends: docs/adding-content.md. -->
+<script>
+(function () {
+  var told = false;
+  function tell(line, column) {
+    if (told) return;
+    told = true;
+    parent.postMessage({ type: 'pcv-game-crash', line: line || 0, column: column || 0 }, '*');
+  }
+  addEventListener('error', function (e) {
+    // e.error is empty for browser notices, and a file name that is not this
+    // page belongs to a browser extension. Neither is the game crashing.
+    if (e.error && (!e.filename || e.filename === location.href)) tell(e.lineno, e.colno);
+  });
+  addEventListener('unhandledrejection', function () {
+    tell(0, 0);
+  });
+})();
+</script>
+<!-- /arcade-crash-signal -->
     <title>Arcade CSP probe</title>
     <!--
       Not a game. This is a permanent canary: it fails loudly if the /games/

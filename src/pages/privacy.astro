@@ -10,7 +10,8 @@ import { site, links } from '../config';
  * `services` matches one thing a visitor's browser talks to:
  *   - Vercel Analytics  -> <Analytics /> in src/layouts/BaseLayout.astro
  *   - PostHog           -> src/scripts/analytics.ts, loaded by BaseLayout.astro
- *   - Sentry            -> src/scripts/errors.ts, and report-uri in vercel.json
+ *   - Sentry            -> src/scripts/errors.ts, and report-uri in vercel.json.
+ *                          Arcade crashes reach it through src/scripts/arcade.ts
  *   - Formspree         -> the form on src/pages/contact.astro
  *   - Luma              -> the calendar iframe on src/pages/events/index.astro
  *
@@ -67,7 +68,7 @@ const services = [
   {
     name: 'Sentry',
     where: 'Every page',
-    what: 'Only when something on the site breaks, or when our security rules block a script: the error, the page address without anything after the "?", your browser and device type, and your city and country. It works out the city from your IP address, then discards the address. It sets no cookies.',
+    what: 'Only when something on the site or in an arcade game breaks, or when our security rules block a script: the error, the page address without anything after the "?", your browser and device type, and your city and country. It works out the city from your IP address, then discards the address. It sets no cookies.',
     policy: 'https://sentry.io/privacy/',
     code: 'src/scripts/errors.ts',
   },
