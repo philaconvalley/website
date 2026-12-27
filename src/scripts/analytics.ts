@@ -4,7 +4,8 @@
  *
  * What each choice buys:
  *   - The slim no-external build: it never fetches a script from PostHog's
- *     CDN, and it holds only core capture. We add back only autocapture.
+ *     CDN, and it holds only core capture. We add back only autocapture and
+ *     web vitals.
  *     Everything that runs is bundled and served from our origin, under
  *     `script-src 'self'`, with versions under Dependabot. The full
  *     no-external build was 121 KB gzipped, six times Alpine, for features
@@ -20,9 +21,13 @@
  *     with a salt that rotates daily, so a visitor cannot be followed across
  *     days. This is what keeps the privacy page's promise true.
  *   - `person_profiles: 'never'`: PostHog builds no profile of anyone.
- *   - Replay, surveys, feature flags, exception capture, and web vitals are
- *     all off. Sentry owns errors. Each one we turn on later must also be
- *     added to the privacy page.
+ *   - Web vitals: how fast each page loads and responds for real visitors, as
+ *     four numbers. PostHog and not Vercel Speed Insights, because the free
+ *     Vercel tier shows one combined score and not the four numbers, and it
+ *     would be one more package and one more service on the privacy page.
+ *   - Replay, surveys, feature flags, and exception capture are all off.
+ *     Sentry owns errors. Each one we turn on later must also be added to the
+ *     privacy page.
  */
 import { analytics } from '../config';
 
