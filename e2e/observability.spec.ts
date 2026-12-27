@@ -219,15 +219,18 @@ test.describe('PostHog contact form event', () => {
     message: 'A private message that must never reach analytics.',
   };
 
-  async function sendContactForm(page: Page, context: BrowserContext, formspreeStatus: number) {
+  /** `formspree` is the status Formspree answers with, or `down` for no answer at all. */
+  async function sendContactForm(page: Page, context: BrowserContext, formspree: number | 'down') {
     await lookLikeAVisitor(context);
     const sent = await recordRelays(context);
     await context.route('https://formspree.io/**', (route) =>
-      route.fulfill({
-        status: formspreeStatus,
-        contentType: 'application/json',
-        body: formspreeStatus === 200 ? '{"ok":true}' : '{"error":"rejected"}',
-      }),
+      formspree === 'down'
+        ? route.abort('connectionfailed')
+        : route.fulfill({
+            status: formspree,
+            contentType: 'application/json',
+            body: formspree === 200 ? '{"ok":true}' : '{"error":"rejected"}',
+          }),
     );
     await page.goto('/contact');
     // Wait for PostHog to load, so the submit is not the first thing it sees.
@@ -248,26 +251,28 @@ test.describe('PostHog contact form event', () => {
     return sent;
   }
 
-  test('sends contact_form_sent after Formspree accepts, with nothing typed', async ({
-    page,
-    context,
-  }) => {
-    const sent = await sendContactForm(page, context, 200);
-    await expect
-      .poll(() => postHogEvents(sent).map((e) => e.event), { timeout: 15_000 })
-      .toContain('contact_form_sent');
+  // How each attempt ended, and nothing the visitor typed.
+  for (const { formspree, event } of [
+    { formspree: 200, event: 'contact_form_sent' },
+    { formspree: 422, event: 'contact_form_rejected' },
+    { formspree: 'down', event: 'contact_form_unreachable' },
+  ] as const) {
+    test(`sends only ${event} when Formspree is ${formspree}`, async ({ page, context }) => {
+      const sent = await sendContactForm(page, context, formspree);
+      const outcomes = () =>
+        postHogEvents(sent)
+          .map((e) => e.event)
+          .filter((name) => name.startsWith('contact_form_'));
+      await expect.poll(outcomes, { timeout: 15_000 }).toEqual([event]);
+      if (event !== 'contact_form_sent') {
+        await expect(page.getByText('Your message did not send.')).toBeVisible();
+      }
 
-    // No PostHog payload, from any event, may carry what the visitor typed.
-    const everything = JSON.stringify(postHogEvents(sent));
-    for (const value of Object.values(typed)) expect(everything).not.toContain(value);
-  });
-
-  test('sends nothing when Formspree rejects the message', async ({ page, context }) => {
-    const sent = await sendContactForm(page, context, 422);
-    await expect(page.getByText('Your message did not send.')).toBeVisible();
-    await page.waitForTimeout(4_000);
-    expect(postHogEvents(sent).map((e) => e.event)).not.toContain('contact_form_sent');
-  });
+      // No PostHog payload, from any event, may carry what the visitor typed.
+      const everything = JSON.stringify(postHogEvents(sent));
+      for (const value of Object.values(typed)) expect(everything).not.toContain(value);
+    });
+  }
 
   test('ignores event names that are not on the allowlist', async ({ page, context }) => {
     await lookLikeAVisitor(context);
