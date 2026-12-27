@@ -57,6 +57,10 @@ export default defineConfig({
       //   - Visitors cannot download the maps: scripts/source-maps.mjs checks
       //     and deletes them at the end of every build, token or not.
       //   - telemetry: false stops the plugin reporting build data to Sentry.
+      //   - Keep this plugin at 11.16 or newer. Older uploaders do not recognize
+      //     the debug ID once Vite has minified it, so they add a second one to
+      //     the copy they upload. That moves every line in the map down by one,
+      //     and Sentry names the wrong file.
       // The token is a secret: never commit it or print it. It needs only the
       // org:ci scope (Sentry > Settings > Auth Tokens > Organization Tokens).
       sentryVitePlugin({
