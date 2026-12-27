@@ -25,13 +25,19 @@
  *     second guard: a visitor's details could sit there (for example a
  *     pre-filled form link).
  */
-import { init, type ErrorEvent } from '@sentry/browser';
+import { captureException, init, type ErrorEvent } from '@sentry/browser';
 import { errorTracking } from '../config';
 
 const stripQuery = (url: string) => url.split(/[?#]/)[0];
 
 const hostPattern = errorTracking.productionHost.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const ourScript = new RegExp(`^https?://${hostPattern}(:\\d+)?/`);
+
+interface GameCrash {
+  slug: string;
+  line: number;
+  column: number;
+}
 
 /** True when the frame that threw (the last one) is in one of our files. */
 function thrownByOurScripts(event: ErrorEvent): boolean {
@@ -66,6 +72,22 @@ if (window.location.hostname === errorTracking.productionHost) {
       if (typeof crumb.data?.from === 'string') crumb.data.from = stripQuery(crumb.data.from);
       return crumb;
     },
+  });
+
+  // An arcade game crashed inside its sandbox. src/scripts/arcade.ts has checked
+  // the message. The error is made here, so it passes `thrownByOurScripts`; its
+  // stack says nothing about the game, so the line and column do that instead.
+  // They count from the top of public/games/<slug>/index.html, and 0 means unknown.
+  window.addEventListener('pcv-game-crash', (e) => {
+    const { slug, line, column } = (e as CustomEvent<GameCrash>).detail;
+    const error = new Error(`${slug} crashed at line ${line}, column ${column}`);
+    error.name = 'ArcadeGameCrash';
+    // Without a fingerprint, every crash in every game has the same stack, so
+    // Sentry would file them all as one issue.
+    captureException(error, {
+      tags: { arcade_game: slug },
+      fingerprint: ['arcade-game-crash', slug, String(line)],
+    });
   });
 }
 

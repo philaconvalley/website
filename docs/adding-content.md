@@ -164,6 +164,13 @@ the only thing that works.
   Images and fonts you need must be `data:`/`blob:` URIs baked into the
   file, not separate assets.
 
+- **One block is required: the crash signal.** With no network, a game that
+  breaks breaks silently. Copy the block between `<!-- arcade-crash-signal` and
+  `<!-- /arcade-crash-signal -->` from `public/games/_probe/index.html` to the
+  top of your `<head>`, above any other script, and leave it unchanged. If your
+  game throws an error it does not catch, the block tells our page the line and
+  column, and nothing else, so we can fix it. A test checks that every game has it.
+
 ### Steps
 
 1. Put your file at `public/games/<your-slug>/index.html`. It must be the

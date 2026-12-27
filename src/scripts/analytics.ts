@@ -33,8 +33,10 @@ import { analytics } from '../config';
  * so a form field can never reach PostHog by mistake. Each name added here
  * must also fit the PostHog row on the privacy page.
  *   - contact_form_sent: Formspree accepted a contact message (src/pages/contact.astro).
+ *   - arcade_game_started: a visitor started an arcade game (src/components/CabinetFrame.astro).
+ *     Which game is the page path, which PostHog adds to every event.
  */
-const allowedEvents = new Set(['contact_form_sent']);
+const allowedEvents = new Set(['contact_form_sent', 'arcade_game_started']);
 
 let capture: ((event: string) => void) | null = null;
 // Events fired before PostHog loads (it waits for `load`) wait here.

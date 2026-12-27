@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { readdirSync, readFileSync } from 'node:fs';
 
 test.describe('arcade wall', () => {
   test('shows one cabinet per game plus the submission cabinet', async ({ page }) => {
@@ -195,6 +196,22 @@ test.describe('cabinet page', () => {
     await expect(frame).toBeHidden();
     await expect(frame).not.toHaveAttribute('src', /.+/);
   });
+});
+
+test('every game carries the crash signal, unchanged and above its other scripts', () => {
+  // Without the block, a game that crashes tells nobody: the sandbox gives it
+  // no network. _probe holds the copy that contributors are told to use.
+  const block = /<!-- arcade-crash-signal[\s\S]*?<!-- \/arcade-crash-signal -->/;
+  const read = (slug: string) => readFileSync(`public/games/${slug}/index.html`, 'utf8');
+  const expected = read('_probe').match(block)?.[0] ?? '';
+  expect(expected).toContain('pcv-game-crash');
+  for (const slug of readdirSync('public/games')) {
+    const html = read(slug);
+    expect(html.match(block)?.[0], slug).toBe(expected);
+    // The first script in the file is the one inside the block.
+    expect(html.indexOf('<script'), slug).toBeGreaterThan(html.indexOf(expected));
+    expect(html.indexOf('<script'), slug).toBeLessThan(html.indexOf('/arcade-crash-signal'));
+  }
 });
 
 test('an arcade cabinet presses down on pointer-down', async ({ page }) => {

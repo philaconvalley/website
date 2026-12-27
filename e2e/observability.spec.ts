@@ -254,6 +254,90 @@ test.describe('PostHog contact form event', () => {
   });
 });
 
+test.describe('arcade games', () => {
+  const GAME = '/arcade/flappy-philacon';
+  const crashes = (sent: Sent[]) =>
+    sentryEvents(sent).filter((e) => e.exception.values[0].type === 'ArcadeGameCrash');
+
+  test('a game counts as started once, however often it is resumed', async ({ page, context }) => {
+    await lookLikeAVisitor(context);
+    const sent = await recordRelays(context);
+    await page.goto(GAME);
+    await expect
+      .poll(() => postHogEvents(sent).map((e) => e.event), { timeout: 15_000 })
+      .toContain('$pageview');
+    const starts = () => postHogEvents(sent).filter((e) => e.event === 'arcade_game_started');
+
+    await page.getByRole('button', { name: /click to play/i }).click();
+    await expect.poll(() => starts().length, { timeout: 15_000 }).toBe(1);
+    expect(starts()[0].properties.$pathname).toBe(GAME);
+
+    // Step away from the game, then come back to it.
+    await page.getByRole('heading', { level: 1 }).click();
+    await page.getByRole('button', { name: /click to resume/i }).click();
+    await page.waitForTimeout(4_000);
+    expect(starts()).toHaveLength(1);
+  });
+
+  test('a crash inside the sandbox reaches Sentry, with a position and no game text', async ({
+    page,
+    context,
+  }) => {
+    const sent = await recordRelays(context);
+    // Break the real game the way a bad edit would, and keep its real headers.
+    await context.route('**/games/flappy-philacon/', async (route) => {
+      const response = await route.fetch();
+      const html = await response.text();
+      const broken = html.replace(
+        'function startGame() {',
+        "function startGame() { throw new Error('text from inside the game');",
+      );
+      expect(broken).not.toBe(html);
+      const headers = response.headers();
+      delete headers['content-length'];
+      await route.fulfill({ status: 200, headers, body: broken });
+    });
+    await page.goto(GAME);
+    await page.getByRole('button', { name: /click to play/i }).click();
+    const start = page.frameLocator('iframe[data-game-frame]').locator('#startBtn');
+    await start.click();
+
+    await expect.poll(() => crashes(sent).length, { timeout: 15_000 }).toBe(1);
+    const [event] = crashes(sent);
+    expect(event.exception.values[0].value).toMatch(
+      /^flappy-philacon crashed at line [1-9]\d*, column [1-9]\d*$/,
+    );
+    expect(event.tags.arcade_game).toBe('flappy-philacon');
+    expect(JSON.stringify(sentryEvents(sent))).not.toContain('text from inside the game');
+
+    // The game throws again on every press. One report per page view is enough.
+    await start.click();
+    await page.waitForTimeout(3_000);
+    expect(crashes(sent)).toHaveLength(1);
+  });
+
+  test('ignores crash messages that are forged or malformed', async ({ page, context }) => {
+    const sent = await recordRelays(context);
+    await page.goto(GAME);
+    await page.getByRole('button', { name: /click to play/i }).click();
+    const game = page.frameLocator('iframe[data-game-frame]').locator('body');
+    await expect(game).toBeVisible();
+
+    // The right message from the wrong window: this page, not the game frame.
+    await page.evaluate(() =>
+      window.postMessage({ type: 'pcv-game-crash', line: 1, column: 1 }, '*'),
+    );
+    // The right window with the wrong contents.
+    await game.evaluate(() => {
+      parent.postMessage('pcv-game-crash', '*');
+      parent.postMessage(null, '*');
+      parent.postMessage({ type: 'pcv-game-crash', line: 'jane@example.com', column: 1 }, '*');
+    });
+    await page.waitForTimeout(3_000);
+    expect(sentryEvents(sent)).toEqual([]);
+  });
+});
+
 test.describe('Sentry', () => {
   test('the smoke-test hook reports one error, with no query string and no user', async ({
     page,
