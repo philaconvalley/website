@@ -16,7 +16,9 @@
  *
  * What it cannot see is the upload itself. If Sentry is down or refuses the
  * token, the plugin logs an error and the site still ships: an outage at Sentry
- * should not stop us from publishing.
+ * should not stop us from publishing. It also cannot see whether Sentry reads
+ * the map correctly. After changing the Sentry plugin or the bundler, open
+ * /#sentry-smoke-test on the live site: Sentry should name src/scripts/errors.ts.
  */
 import { readdir, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
