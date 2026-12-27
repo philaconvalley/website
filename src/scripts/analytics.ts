@@ -35,11 +35,14 @@ import { analytics } from '../config';
  *   - contact_form_sent: Formspree accepted a contact message (src/pages/contact.astro).
  *   - contact_form_rejected: Formspree answered, but did not accept the message.
  *   - contact_form_unreachable: no answer from Formspree (network failure, or 15 seconds).
+ *   - arcade_game_started: a visitor started an arcade game (src/components/CabinetFrame.astro).
+ *     Which game is the page path, which PostHog adds to every event.
  */
 const allowedEvents = new Set([
   'contact_form_sent',
   'contact_form_rejected',
   'contact_form_unreachable',
+  'arcade_game_started',
 ]);
 
 let capture: ((event: string) => void) | null = null;
