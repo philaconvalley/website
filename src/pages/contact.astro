@@ -117,7 +117,7 @@ const lumaLabel = links.luma.replace(/^https?:\/\//, '');
           method="POST"
           class="flex flex-col"
           x-data="{ status: 'idle' }"
-          @submit.prevent="status = 'sending'; const stop = new AbortController(); const timer = setTimeout(() => stop.abort(), 15000); fetch($el.action, { method: 'POST', body: new FormData($el), headers: { 'Accept': 'application/json' }, signal: stop.signal }).then((res) => { if (!res.ok) throw new Error(res.status); status = 'sent'; $el.reset(); $dispatch('pcv-track', { event: 'contact_form_sent' }); }).catch(() => { status = 'error'; }).finally(() => clearTimeout(timer))"
+          @submit.prevent="status = 'sending'; const stop = new AbortController(); const timer = setTimeout(() => stop.abort(), 15000); let failure = 'contact_form_unreachable'; fetch($el.action, { method: 'POST', body: new FormData($el), headers: { 'Accept': 'application/json' }, signal: stop.signal }).then((res) => { if (!res.ok) { failure = 'contact_form_rejected'; throw new Error(res.status); } status = 'sent'; $el.reset(); $dispatch('pcv-track', { event: 'contact_form_sent' }); }).catch(() => { status = 'error'; $dispatch('pcv-track', { event: failure }); }).finally(() => clearTimeout(timer))"
         >
           <!--
             fetch() only rejects on a network failure. Formspree answers a rejected
@@ -126,8 +126,13 @@ const lumaLabel = links.luma.replace(/^https?:\/\//, '');
             message was lost. The 15-second abort covers the other silent failure: a
             request that never answers, which left the button on "Sending..." forever.
 
-            After a confirmed send, `pcv-track` tells analytics the form went through.
-            It carries only the event name, never a field. src/scripts/analytics.ts
+            Every attempt that finishes tells analytics how it ended, through `pcv-track`:
+              - contact_form_sent: Formspree accepted the message.
+              - contact_form_rejected: Formspree answered, but did not accept it. The
+                cause is on our side or theirs (form ID, quota, spam filter), so look there.
+              - contact_form_unreachable: no answer came. The network failed, a blocker
+                stopped the request, or the 15 seconds ran out.
+            Each carries only the event name, never a field. src/scripts/analytics.ts
             forwards allowlisted names to PostHog and drops everything else.
           -->
           <div x-show="status !== 'sent'" class="grid gap-5 grid-cols-1 sm:grid-cols-2">
