@@ -327,6 +327,11 @@ test.describe('Sentry', () => {
     expect(image, `no debug ID for ${thrower}`).toBeDefined();
     expect(image!.type).toBe('sourcemap');
     expect(image!.debug_id).toMatch(/^[0-9a-f-]{36}$/);
+
+    // The map is for Sentry. Visitors must not be able to download it.
+    // scripts/source-maps.mjs fails the build if the map was never made.
+    expect(await (await page.request.get(thrower)).text()).not.toContain('sourceMappingURL');
+    expect((await page.request.get(`${thrower}.map`)).status()).toBe(404);
   });
 
   test('ignores errors that do not come from our scripts', async ({ page, context }) => {
