@@ -1,12 +1,16 @@
 /**
  * The PostHog client, imported only by src/scripts/analytics.ts, and only
  * through a dynamic import. Its imports are static on purpose: the bundler
- * can then keep only the one extension named below. A dynamic import of
+ * can then keep only the extensions named below. A dynamic import of
  * `posthog-js/dist/extension-bundles` keeps every extension (211 KB raw).
  * Settings and reasons: src/scripts/analytics.ts.
  */
 import posthog, { type CaptureResult } from 'posthog-js/dist/module.slim.no-external';
 import { AnalyticsExtensions } from 'posthog-js/dist/extension-bundles';
+// Google's web-vitals library, as PostHog ships it. Normally PostHog fetches this
+// file from its CDN; importing it here bundles it instead. It must match
+// `web_vitals_attribution: false` below, which has a different file.
+import 'posthog-js/dist/web-vitals';
 import { analytics } from '../config';
 
 /**
@@ -29,10 +33,24 @@ export function keepOnlyUtm(value: string): string {
   }
 }
 
+/**
+ * Cleans every URL inside a value, however deep. A web vitals event repeats the
+ * full page address inside each metric, so cleaning only the top level would
+ * let a query string through.
+ */
+function cleanUrls(value: unknown): unknown {
+  if (typeof value === 'string') return keepOnlyUtm(value);
+  if (Array.isArray(value)) return value.map(cleanUrls);
+  if (value !== null && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).map(([key, v]) => [key, cleanUrls(v)]));
+  }
+  return value;
+}
+
 function stripQueries(event: CaptureResult | null): CaptureResult | null {
   if (!event) return event;
   for (const [key, value] of Object.entries(event.properties)) {
-    if (typeof value === 'string') event.properties[key] = keepOnlyUtm(value);
+    event.properties[key] = cleanUrls(value);
   }
   return event;
 }
@@ -53,12 +71,19 @@ export function startPostHog(): (event: string) => void {
     disable_surveys: true,
     advanced_disable_flags: true,
     capture_exceptions: false,
-    capture_performance: false,
+    // Page speed: the four web vitals numbers per page (FCP, LCP, CLS, INP).
+    // No attribution, which would add the page element behind each number.
+    capture_performance: {
+      web_vitals: true,
+      web_vitals_attribution: false,
+      network_timing: false,
+    },
     disable_external_dependency_loading: true,
     before_send: stripQueries,
     // The slim build ships no features. This list is the only one it runs.
     __extensionClasses: {
       autocapture: AnalyticsExtensions.autocapture,
+      webVitalsAutocapture: AnalyticsExtensions.webVitalsAutocapture,
     },
   });
 
