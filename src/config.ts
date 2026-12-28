@@ -6,7 +6,7 @@
 
 export const site = {
   name: 'PhilaCon Valley',
-  email: 'support@philaconvalley.com',
+  email: 'waskar@philaconvalley.com',
   location: 'Philadelphia, PA',
 } as const;
 

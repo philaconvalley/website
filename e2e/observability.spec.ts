@@ -155,6 +155,36 @@ test.describe('PostHog', () => {
     expect(String(click.properties.$elements_chain)).toContain('/discord');
   });
 
+  test('records page speed, with no query string and no session ID', async ({ page, context }) => {
+    await lookLikeAVisitor(context);
+    const sent = await recordRelays(context);
+    await page.goto('/about?utm_source=newsletter&email=someone%40example.com');
+    await expect
+      .poll(() => postHogEvents(sent).map((e) => e.event), { timeout: 15_000 })
+      .toContain('$pageview');
+
+    // A page's largest paint is final only once the visitor does something.
+    await page.getByRole('heading', { level: 1 }).click();
+    const vitals = () => postHogEvents(sent).filter((e) => e.event === '$web_vitals');
+    const measured = (metric: string) =>
+      vitals().some((e) => typeof e.properties[`$web_vitals_${metric}_value`] === 'number');
+    await expect.poll(() => measured('FCP'), { timeout: 15_000 }).toBe(true);
+    await expect.poll(() => measured('LCP'), { timeout: 15_000 }).toBe(true);
+
+    // Each metric nests its own copy of the page address, so check the whole
+    // payload and not only $current_url.
+    const everything = JSON.stringify(vitals());
+    expect(everything).toContain('utm_source=newsletter');
+    expect(everything).not.toContain('email');
+    expect(everything).not.toContain('example.com');
+    for (const event of vitals()) {
+      expect(event.properties.$process_person_profile).toBe(false);
+      expect(event.properties.$web_vitals_LCP_event ?? {}).not.toHaveProperty('$session_id');
+      expect(event.properties.$web_vitals_LCP_event ?? {}).not.toHaveProperty('attribution');
+    }
+    await expectNothingStored(page, context);
+  });
+
   test('sends nothing for a crew member who opted out, until they opt back in', async ({
     page,
     context,
@@ -189,15 +219,18 @@ test.describe('PostHog contact form event', () => {
     message: 'A private message that must never reach analytics.',
   };
 
-  async function sendContactForm(page: Page, context: BrowserContext, formspreeStatus: number) {
+  /** `formspree` is the status Formspree answers with, or `down` for no answer at all. */
+  async function sendContactForm(page: Page, context: BrowserContext, formspree: number | 'down') {
     await lookLikeAVisitor(context);
     const sent = await recordRelays(context);
     await context.route('https://formspree.io/**', (route) =>
-      route.fulfill({
-        status: formspreeStatus,
-        contentType: 'application/json',
-        body: formspreeStatus === 200 ? '{"ok":true}' : '{"error":"rejected"}',
-      }),
+      formspree === 'down'
+        ? route.abort('connectionfailed')
+        : route.fulfill({
+            status: formspree,
+            contentType: 'application/json',
+            body: formspree === 200 ? '{"ok":true}' : '{"error":"rejected"}',
+          }),
     );
     await page.goto('/contact');
     // Wait for PostHog to load, so the submit is not the first thing it sees.
@@ -218,26 +251,28 @@ test.describe('PostHog contact form event', () => {
     return sent;
   }
 
-  test('sends contact_form_sent after Formspree accepts, with nothing typed', async ({
-    page,
-    context,
-  }) => {
-    const sent = await sendContactForm(page, context, 200);
-    await expect
-      .poll(() => postHogEvents(sent).map((e) => e.event), { timeout: 15_000 })
-      .toContain('contact_form_sent');
+  // How each attempt ended, and nothing the visitor typed.
+  for (const { formspree, event } of [
+    { formspree: 200, event: 'contact_form_sent' },
+    { formspree: 422, event: 'contact_form_rejected' },
+    { formspree: 'down', event: 'contact_form_unreachable' },
+  ] as const) {
+    test(`sends only ${event} when Formspree is ${formspree}`, async ({ page, context }) => {
+      const sent = await sendContactForm(page, context, formspree);
+      const outcomes = () =>
+        postHogEvents(sent)
+          .map((e) => e.event)
+          .filter((name) => name.startsWith('contact_form_'));
+      await expect.poll(outcomes, { timeout: 15_000 }).toEqual([event]);
+      if (event !== 'contact_form_sent') {
+        await expect(page.getByText('Your message did not send.')).toBeVisible();
+      }
 
-    // No PostHog payload, from any event, may carry what the visitor typed.
-    const everything = JSON.stringify(postHogEvents(sent));
-    for (const value of Object.values(typed)) expect(everything).not.toContain(value);
-  });
-
-  test('sends nothing when Formspree rejects the message', async ({ page, context }) => {
-    const sent = await sendContactForm(page, context, 422);
-    await expect(page.getByText('Your message did not send.')).toBeVisible();
-    await page.waitForTimeout(4_000);
-    expect(postHogEvents(sent).map((e) => e.event)).not.toContain('contact_form_sent');
-  });
+      // No PostHog payload, from any event, may carry what the visitor typed.
+      const everything = JSON.stringify(postHogEvents(sent));
+      for (const value of Object.values(typed)) expect(everything).not.toContain(value);
+    });
+  }
 
   test('ignores event names that are not on the allowlist', async ({ page, context }) => {
     await lookLikeAVisitor(context);
@@ -251,6 +286,90 @@ test.describe('PostHog contact form event', () => {
     );
     await page.waitForTimeout(4_000);
     expect(JSON.stringify(postHogEvents(sent))).not.toContain('jane@example.com');
+  });
+});
+
+test.describe('arcade games', () => {
+  const GAME = '/arcade/flappy-philacon';
+  const crashes = (sent: Sent[]) =>
+    sentryEvents(sent).filter((e) => e.exception.values[0].type === 'ArcadeGameCrash');
+
+  test('a game counts as started once, however often it is resumed', async ({ page, context }) => {
+    await lookLikeAVisitor(context);
+    const sent = await recordRelays(context);
+    await page.goto(GAME);
+    await expect
+      .poll(() => postHogEvents(sent).map((e) => e.event), { timeout: 15_000 })
+      .toContain('$pageview');
+    const starts = () => postHogEvents(sent).filter((e) => e.event === 'arcade_game_started');
+
+    await page.getByRole('button', { name: /click to play/i }).click();
+    await expect.poll(() => starts().length, { timeout: 15_000 }).toBe(1);
+    expect(starts()[0].properties.$pathname).toBe(GAME);
+
+    // Step away from the game, then come back to it.
+    await page.getByRole('heading', { level: 1 }).click();
+    await page.getByRole('button', { name: /click to resume/i }).click();
+    await page.waitForTimeout(4_000);
+    expect(starts()).toHaveLength(1);
+  });
+
+  test('a crash inside the sandbox reaches Sentry, with a position and no game text', async ({
+    page,
+    context,
+  }) => {
+    const sent = await recordRelays(context);
+    // Break the real game the way a bad edit would, and keep its real headers.
+    await context.route('**/games/flappy-philacon/', async (route) => {
+      const response = await route.fetch();
+      const html = await response.text();
+      const broken = html.replace(
+        'function startGame() {',
+        "function startGame() { throw new Error('text from inside the game');",
+      );
+      expect(broken).not.toBe(html);
+      const headers = response.headers();
+      delete headers['content-length'];
+      await route.fulfill({ status: 200, headers, body: broken });
+    });
+    await page.goto(GAME);
+    await page.getByRole('button', { name: /click to play/i }).click();
+    const start = page.frameLocator('iframe[data-game-frame]').locator('#startBtn');
+    await start.click();
+
+    await expect.poll(() => crashes(sent).length, { timeout: 15_000 }).toBe(1);
+    const [event] = crashes(sent);
+    expect(event.exception.values[0].value).toMatch(
+      /^flappy-philacon crashed at line [1-9]\d*, column [1-9]\d*$/,
+    );
+    expect(event.tags.arcade_game).toBe('flappy-philacon');
+    expect(JSON.stringify(sentryEvents(sent))).not.toContain('text from inside the game');
+
+    // The game throws again on every press. One report per page view is enough.
+    await start.click();
+    await page.waitForTimeout(3_000);
+    expect(crashes(sent)).toHaveLength(1);
+  });
+
+  test('ignores crash messages that are forged or malformed', async ({ page, context }) => {
+    const sent = await recordRelays(context);
+    await page.goto(GAME);
+    await page.getByRole('button', { name: /click to play/i }).click();
+    const game = page.frameLocator('iframe[data-game-frame]').locator('body');
+    await expect(game).toBeVisible();
+
+    // The right message from the wrong window: this page, not the game frame.
+    await page.evaluate(() =>
+      window.postMessage({ type: 'pcv-game-crash', line: 1, column: 1 }, '*'),
+    );
+    // The right window with the wrong contents.
+    await game.evaluate(() => {
+      parent.postMessage('pcv-game-crash', '*');
+      parent.postMessage(null, '*');
+      parent.postMessage({ type: 'pcv-game-crash', line: 'jane@example.com', column: 1 }, '*');
+    });
+    await page.waitForTimeout(3_000);
+    expect(sentryEvents(sent)).toEqual([]);
   });
 });
 
@@ -292,6 +411,11 @@ test.describe('Sentry', () => {
     expect(image, `no debug ID for ${thrower}`).toBeDefined();
     expect(image!.type).toBe('sourcemap');
     expect(image!.debug_id).toMatch(/^[0-9a-f-]{36}$/);
+
+    // The map is for Sentry. Visitors must not be able to download it.
+    // scripts/source-maps.mjs fails the build if the map was never made.
+    expect(await (await page.request.get(thrower)).text()).not.toContain('sourceMappingURL');
+    expect((await page.request.get(`${thrower}.map`)).status()).toBe(404);
   });
 
   test('ignores errors that do not come from our scripts', async ({ page, context }) => {
