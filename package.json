@@ -37,7 +37,7 @@
     "@astrojs/check": "^0.9.12",
     "@astrojs/rss": "^4.0.20",
     "@astrojs/sitemap": "^3.7.8",
-    "@fontsource/baloo-2": "^5.3.1",
+    "@fontsource/baloo-2": "^6.0.1",
     "@fontsource/jetbrains-mono": "^5.3.1",
     "@fontsource/nunito": "^5.3.1",
     "@sentry/browser": "^11.29.0",
